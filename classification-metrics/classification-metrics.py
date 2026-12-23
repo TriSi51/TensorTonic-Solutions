@@ -2,86 +2,70 @@ import numpy as np
 
 def classification_metrics(y_true: list[int], y_pred: list[int], average: str = "micro", pos_label: int = 1) -> dict:
     """
-    Returns a dictionary containing accuracy, precision, recall, and f1 rounded to six decimals.
+    Returns a dictionary containing accuracy, precision, recall, and f1. Rounding to six decimals is optional.
     """
     # Write code here
-    y_true = np.asarray(y_true, dtype = np.float64)
-    y_pred = np.asarray(y_pred, dtype = np.float64)
-    
-    all_cls = np.unique(np.concatenate([y_pred, y_true]))
+    y_true = np.array(y_true)
+    y_pred = np.array(y_pred)
 
-    results = [] 
-    for c in all_cls:
-        true_positive_c=  ((y_pred == c) & (y_true == c)).sum()
-        full_positive_pred_c = (y_pred == c).sum()
-    
-        full_positive_gt_c = (y_true == c).sum()
+    accuracy = np.mean(y_true == y_pred)
 
-        support = (y_true == c).sum()
-        precision_c = true_positive_c / full_positive_pred_c
-        recall_c = true_positive_c / full_positive_gt_c
-        f1_c = np.float64(0.0)
-        if (recall_c + precision_c != 0):
-            f1_c = 2 * precision_c * recall_c / (precision_c + recall_c)
-        results.append([c,true_positive_c, full_positive_pred_c, full_positive_gt_c, precision_c, recall_c, f1_c])
+    def save_div(a,b):
+        return a/b if b != 0 else 0.0
 
+    def compute_metric(tp, fp, fn):
 
-    accuracy = (y_pred == y_true).sum() / y_pred.shape[0]
-    
-    precision = np.float64(0.0)
-    recall = np.float64(0.0)
-    F1 = np.float64(0.0)
-    if average == "micro":
-        true_positive = np.float64(0.0)
-        full_positive_pred = np.float64(0.0)
-        full_positive_gt = np.float64(0.0)
+        precision = save_div(tp, fp+ tp)
+        recall = save_div(tp, tp + fn)
 
-        for result in results:
-            true_positive += result[1]
-            full_positive_pred += result[2]
-            full_positive_gt += result[3]
+        f1 = save_div(2 * precision * recall , precision + recall)
 
-        precision = true_positive / full_positive_pred
-        recall = true_positive / full_positive_gt
-        if (precision + recall != 0):
-            F1 = 2 * precision * recall / (precision + recall)
+        return precision, recall, f1
 
-        
-    elif average == "macro":
+    if average == "binary":
 
-        for result in results:
-            precision += result[4]
-            recall += result[5]
-            F1 += result[6]
+        tp = np.sum((y_pred== pos_label) & (y_true == pos_label))
+        fp = np.sum((y_pred == pos_label) & (y_true != pos_label))
+        fn = np.sum((y_pred != pos_label) & (y_true == pos_label))
 
-        precision /= len(results)
-        recall /= len(results)
-        F1 /= len(results)
-
-    elif average == "weighted":
-        support = np.float64(0.0)
-
-        for result in results:
-            support += result[3]
-
-        for result in results:
-            precision += result[4] * result[3] / support
-            recall += result[5] * result[3] / support
-            F1 += result[6] * result[3] / support
+        precision, recall, f1 = compute_metric(tp,fp,fn) 
     else:
-        for result in results:
-            if result[0] == pos_label:
-                precision = result[4]
-                recall = result[5]
-                F1 = result[6]
-                break
+        labels = np.union1d(y_true, y_pred)
+        scores,supports, tps, fps, fns = [], [], [], [], []
+        
+        for c in labels:
+
+            tp = np.sum((y_pred == c) & (y_true == c))
+            fp = np.sum((y_pred == c) & (y_true != c))
+
+            fn = np.sum((y_pred != c) & (y_true == c))
+
+            scores.append(compute_metric(tp,fp,fn))
+            supports.append(tp+fn)  
+            tps.append(tp)
+            fps.append(fp)
+            fns.append(fn)
+
+
+
+        if average == "micro":
+            precision, recall, f1 = compute_metric(
+                sum(tps), sum(fps), sum(fns)
+            )
+
+        elif average == "macro":
+            precision, recall, f1 = np.mean(scores, axis= 0)
+
+
+
+        elif average == "weighted":
+            precision, recall, f1 = np.average(
+                scores, axis=0, weights=supports
+            )
 
     return {
-        "accuracy": round(float(accuracy),6),
-        "precision": round(float(precision), 6),
-        "recall": round(float(recall),6),
-        "f1": round(float(F1),6)
+        "accuracy": accuracy,
+        "precision": precision,
+        "recall": recall,
+        "f1": f1
     }
-
-    
-        
